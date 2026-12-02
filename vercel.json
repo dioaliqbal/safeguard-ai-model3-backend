@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd model3_cloudrun && uv pip install --python \"$UV_PROJECT_ENVIRONMENT/bin/python\" -r requirements.txt && uv pip uninstall --python \"$UV_PROJECT_ENVIRONMENT/bin/python\" --yes opencv-contrib-python && uv pip install --python \"$UV_PROJECT_ENVIRONMENT/bin/python\" --no-deps --force-reinstall opencv-contrib-python-headless==5.0.0.93"
+  "installCommand": "bash install.sh"
 }
