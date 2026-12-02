@@ -2,3 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "bash install.sh"
 }
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "bash install.sh",
+  "functions": {
+    "app.py": {
+      "includeFiles": "_skimage_stubs/**"
+    }
+  }
+}
