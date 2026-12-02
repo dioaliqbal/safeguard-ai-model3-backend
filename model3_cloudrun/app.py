@@ -1,41 +1,47 @@
+from pathlib import Path
 import lazy_loader as _lazy
 
 # Simpan fungsi asli lazy_loader
 _original_attach_stub = _lazy.attach_stub
 
+# Folder stub yang disalin ketika build Vercel
+_STUB_ROOT = (
+    Path(__file__).resolve().parent
+    / "_skimage_stubs"
+    / "skimage"
+)
+
 
 def _vercel_attach_stub(package_name, filename):
     """
-    Workaround untuk Vercel yang tidak menyertakan
-    file .pyi scikit-image di direktori runtime.
+    Baca file stub dari folder proyek karena Vercel
+    tidak menyertakan file .pyi dalam vendor dependency.
     """
 
-    if package_name == "skimage":
-        return _lazy.attach(
+    if package_name == "skimage" or package_name.startswith("skimage."):
+
+        parts = package_name.split(".")[1:]
+        package_dir = _STUB_ROOT.joinpath(*parts)
+
+        stub_name = Path(filename).stem + ".pyi"
+        stub_path = package_dir / stub_name
+
+        if not stub_path.is_file():
+            raise FileNotFoundError(
+                f"Stub scikit-image tidak ditemukan: {stub_path}"
+            )
+
+        return _original_attach_stub(
             package_name,
-            submodules=["feature"],
-            submod_attrs={},
+            str(stub_path)
         )
 
-    if package_name == "skimage.feature":
-        return _lazy.attach(
-            package_name,
-            submodules=[],
-            submod_attrs={
-                "_hog": ["hog"],
-                "texture": ["local_binary_pattern"],
-            },
-        )
-
-    # Package lain tetap menggunakan perilaku asli.
+    # Library selain scikit-image tetap memakai fungsi asli.
     return _original_attach_stub(package_name, filename)
 
 
-# Terapkan sebelum main.py mengimpor sgc2.
+# Pasang workaround sebelum main.py mengimpor sgc2.
 _lazy.attach_stub = _vercel_attach_stub
 
-# Pastikan dua fungsi yang diperlukan tersedia.
-from skimage.feature import hog, local_binary_pattern
-
-# Muat FastAPI SAFEGUARD AI.
+# Import aplikasi FastAPI
 from main import app
