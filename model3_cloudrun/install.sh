@@ -12,36 +12,69 @@ uv pip uninstall --python "$PYTHON_BIN" opencv-python opencv-contrib-python || t
 echo "=== INSTALL HEADLESS OPENCV ==="
 uv pip install --python "$PYTHON_BIN" --no-deps --force-reinstall opencv-contrib-python-headless==5.0.0.93
 
-echo "=== COPY SCIKIT-IMAGE STUBS ==="
+echo "=== GENERATE SCIKIT-IMAGE IMPORT MAP ==="
 "$PYTHON_BIN" - <<'PY'
 from pathlib import Path
+import ast
 import importlib.util
-import shutil
+import pprint
 
 spec = importlib.util.find_spec("skimage")
 if spec is None or spec.origin is None:
     raise RuntimeError("scikit-image tidak ditemukan")
 
 source = Path(spec.origin).parent
-destination = Path("_skimage_stubs") / "skimage"
+mapping = {}
 
-if destination.exists():
-    shutil.rmtree(destination)
+class StubVisitor(ast.NodeVisitor):
+    def __init__(self):
+        self.submodules = set()
+        self.submod_attrs = {}
 
-count = 0
+    def visit_ImportFrom(self, node):
+        if node.level != 1:
+            raise ValueError(
+                f"Import relatif tidak didukung: {ast.dump(node)}"
+            )
 
-for file in source.rglob("*.pyi"):
-    relative = file.relative_to(source)
-    target = destination / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(file, target)
-    count += 1
+        if node.module:
+            attrs = self.submod_attrs.setdefault(node.module, [])
+            attrs.extend(alias.name for alias in node.names)
+        else:
+            self.submodules.update(
+                alias.name for alias in node.names
+            )
 
-print(f"Copied {count} stub files to {destination}")
+for stub in source.rglob("__init__.pyi"):
+    relative = stub.parent.relative_to(source)
+    package = "skimage"
 
-if count == 0:
-    raise RuntimeError("Tidak ada file .pyi yang berhasil disalin")
+    if relative.parts:
+        package += "." + ".".join(relative.parts)
+
+    visitor = StubVisitor()
+    visitor.visit(ast.parse(stub.read_text(encoding="utf-8")))
+
+    mapping[package] = {
+        "submodules": sorted(visitor.submodules),
+        "submod_attrs": {
+            key: sorted(set(value))
+            for key, value in visitor.submod_attrs.items()
+        },
+    }
+
+if "skimage" not in mapping:
+    raise RuntimeError("Stub skimage utama tidak ditemukan")
+
+output = Path("_skimage_stub_map.py")
+output.write_text(
+    "STUBS = " + pprint.pformat(mapping, sort_dicts=True) + "\n",
+    encoding="utf-8",
+)
+
+print(f"Generated {len(mapping)} package mappings")
+print(f"Output: {output}")
 PY
 
-echo "=== VERIFY OPENCV AND SCIKIT-IMAGE ==="
+echo "=== VERIFY DEPENDENCIES ==="
 "$PYTHON_BIN" -c "import cv2; from skimage.feature import hog, local_binary_pattern; print('OpenCV:', cv2.__version__); print('HOG and LBP imports OK')"
